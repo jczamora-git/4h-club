@@ -1,0 +1,70 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { and, eq } from "drizzle-orm";
+import { ArrowLeft, Calendar, MapPin } from "lucide-react";
+import { getDb } from "@/db";
+
+export const dynamic = "force-dynamic";
+
+export default async function EventDetailPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
+  const db = await getDb();
+  const event = await db.query.events.findFirst({
+    where: (e) => and(eq(e.slug, slug), eq(e.isPublished, true)),
+  });
+
+  if (!event) {
+    notFound();
+  }
+
+  return (
+    <div className="bg-[#F7F6F0]">
+      <div className="mx-auto max-w-[900px] px-4 py-12 sm:px-6 lg:px-8">
+        <Link
+          href="/events"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-[#18382B] hover:underline"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Back to Events Calendar
+        </Link>
+
+        <article className="mt-8 rounded-sm border border-[#18382B]/15 bg-white p-6 sm:p-10">
+          <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[#BD9455]">
+            {event.category.replace("_", " ")}
+          </span>
+          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-[#18382B] sm:text-4xl">
+            {event.title}
+          </h1>
+
+          <div className="mt-5 flex flex-wrap gap-6 border-t border-b border-[#18382B]/15 py-4 text-sm text-[#202923]/80">
+            <span className="inline-flex items-center gap-2">
+              <Calendar className="h-4 w-4 text-[#18382B]" aria-hidden="true" />
+              {new Date(event.eventDate).toLocaleDateString("en-US", {
+                weekday: "long",
+                year: "numeric",
+                month: "long",
+                day: "numeric",
+              })}
+            </span>
+            <span className="inline-flex items-center gap-2">
+              <MapPin className="h-4 w-4 text-[#18382B]" aria-hidden="true" />
+              {event.location}, {event.province}
+            </span>
+          </div>
+
+          <p className="mt-6 font-serif text-lg leading-relaxed text-[#202923]">
+            {event.summary}
+          </p>
+
+          <div className="mt-6 whitespace-pre-line text-sm leading-relaxed text-[#202923]/85">
+            {event.description}
+          </div>
+        </article>
+      </div>
+    </div>
+  );
+}
