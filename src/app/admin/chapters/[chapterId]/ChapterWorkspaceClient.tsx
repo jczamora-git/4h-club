@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
@@ -154,14 +155,40 @@ interface WorkspacePayload {
   allChapters: ChapterOption[];
 }
 
+const VALID_WORKSPACE_TABS = new Set<WorkspaceTab>([
+  "overview",
+  "members",
+  "applications",
+  "org_chart",
+  "settings",
+]);
+
 export function ChapterWorkspaceClient({
   chapterId,
-  admin,
 }: {
   chapterId: number;
-  admin: { adminId: number; name: string; role: string };
+  admin?: { adminId: number; name: string; role: string };
 }) {
-  const [tab, setTab] = useState<WorkspaceTab>("overview");
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const rawTab = searchParams.get("tab") as WorkspaceTab | null;
+  const tab: WorkspaceTab = rawTab && VALID_WORKSPACE_TABS.has(rawTab) ? rawTab : "overview";
+
+  const setTab = useCallback(
+    (nextTab: WorkspaceTab) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (nextTab === "overview") {
+        params.delete("tab");
+      } else {
+        params.set("tab", nextTab);
+      }
+      const qs = params.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    },
+    [pathname, router, searchParams]
+  );
+
   const [data, setData] = useState<WorkspacePayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -349,11 +376,11 @@ export function ChapterWorkspaceClient({
   }
 
   const NAV: Array<{ id: WorkspaceTab; label: string; icon: React.ReactNode }> = [
-    { id: "overview", label: "Overview", icon: <LayoutDashboard className="h-4 w-4" /> },
-    { id: "members", label: "Members", icon: <Users className="h-4 w-4" /> },
-    { id: "applications", label: "Applications", icon: <ClipboardList className="h-4 w-4" /> },
-    { id: "org_chart", label: "Org Chart", icon: <Network className="h-4 w-4" /> },
-    { id: "settings", label: "Settings", icon: <Settings className="h-4 w-4" /> },
+    { id: "overview", label: "Overview", icon: <LayoutDashboard className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" /> },
+    { id: "members", label: "Members", icon: <Users className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" /> },
+    { id: "applications", label: "Applications", icon: <ClipboardList className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" /> },
+    { id: "org_chart", label: "Org Chart", icon: <Network className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" /> },
+    { id: "settings", label: "Settings", icon: <Settings className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" /> },
   ];
 
   const chapter = data?.chapter;
@@ -364,14 +391,15 @@ export function ChapterWorkspaceClient({
     : 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 text-[#202520]">
+      {/* A. Breadcrumb */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-[#828D6C]">
           <Link href="/admin/chapters" className="font-medium text-[#172E23] hover:underline">
             Chapters
           </Link>
           <span aria-hidden="true">/</span>
-          <span>{chapter?.name || `Chapter #${chapterId}`}</span>
+          <span>{chapter ? chapter.name : `Chapter #${chapterId}`}</span>
         </nav>
 
         <Link
@@ -382,35 +410,6 @@ export function ChapterWorkspaceClient({
           Back to Chapters
         </Link>
       </div>
-
-      <nav aria-label="Chapter workspace sections" className="flex flex-wrap gap-2">
-        {NAV.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id)}
-            className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium transition-colors ${
-              tab === item.id
-                ? "bg-[#172E23] text-white shadow-sm"
-                : "border border-[#172E23]/20 bg-white text-[#172E23] hover:bg-[#F5F4EE]"
-            }`}
-          >
-            {item.icon}
-            <span>{item.label}</span>
-            {item.id === "applications" && (stats?.pendingApplicationsCount ?? 0) > 0 && (
-              <span
-                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                  tab === item.id
-                    ? "bg-[#DCEB97] text-[#172E23]"
-                    : "bg-[#172E23] text-[#DCEB97]"
-                }`}
-              >
-                {stats?.pendingApplicationsCount}
-              </span>
-            )}
-          </button>
-        ))}
-      </nav>
 
       <div>
         {statusMsg && (
@@ -439,42 +438,107 @@ export function ChapterWorkspaceClient({
         )}
 
         {loading && !data ? (
-          <div className="rounded-2xl border border-[#172E23]/12 bg-white p-10 text-center text-sm text-[#828D6C]">
+          <div className="rounded-2xl border border-[#172E23]/12 bg-white p-12 text-center text-sm text-[#828D6C]">
             Loading chapter workspace...
           </div>
         ) : data && chapter && stats ? (
           <div className="space-y-6">
-            {/* Header Bar */}
-            <div className="flex flex-col justify-between gap-3 border-b border-[#172E23]/12 pb-5 sm:flex-row sm:items-center">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-[0.14em] text-[#828D6C]">
-                    <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Chapter Membership Management
-                  </span>
-                  {chapter.isDemo && (
-                    <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
-                      Demo Record
-                    </span>
-                  )}
+            {/* B. Chapter Profile Header Card */}
+            <section className="rounded-2xl border border-[#172E23]/12 bg-white p-6">
+              <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
+                <div className="flex items-center gap-5">
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
-                      chapter.status === "active"
-                        ? "bg-[#DCEB97] text-[#172E23]"
-                        : "bg-[#202520]/10 text-[#202520]/70"
-                    }`}
+                    className="inline-flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-[#172E23] text-[#DCEB97]"
+                    aria-hidden="true"
                   >
-                    {chapter.status}
+                    <Building2 className="h-8 w-8" />
                   </span>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h1 className="text-2xl font-semibold text-[#172E23]">
+                        {chapter.name}
+                      </h1>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${
+                          chapter.status === "active"
+                            ? "bg-[#DCEB97] text-[#172E23]"
+                            : "bg-[#202520]/10 text-[#202520]/75"
+                        }`}
+                      >
+                        {chapter.status}
+                      </span>
+                      {chapter.isDemo && (
+                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+                          Demo Record
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs font-medium uppercase tracking-[0.12em] text-[#828D6C]">
+                      Chapter Management
+                    </p>
+                    <p className="mt-1 text-xs text-[#202520]/70">
+                      {chapter.barangay ? `Brgy. ${chapter.barangay}, ` : ""}
+                      {chapter.municipality}, {chapter.province}
+                    </p>
+                  </div>
                 </div>
-                <h1 className="mt-1 text-2xl font-semibold text-[#172E23]">{chapter.name}</h1>
-                <p className="text-xs text-[#202520]/70">
-                  {chapter.barangay ? `Brgy. ${chapter.barangay}, ` : ""}
-                  {chapter.municipality}, {chapter.province}
-                </p>
-              </div>
-            </div>
 
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Link
+                    href={`/chapters/${chapter.slug}`}
+                    target="_blank"
+                    className={UI.btnSecondary}
+                  >
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                    View Public Chapter
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setTab("settings")}
+                    className={UI.btnPrimary}
+                  >
+                    <Settings className="h-4 w-4" aria-hidden="true" />
+                    Edit Chapter
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            {/* C. Tab Navigation */}
+            <nav
+              aria-label="Chapter workspace sections"
+              className="flex flex-wrap gap-2"
+            >
+              {NAV.map((item) => {
+                const active = tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setTab(item.id)}
+                    aria-current={active ? "page" : undefined}
+                    className={active ? UI.chipActive : UI.chipInactive}
+                  >
+                    {item.icon}
+                    <span>{item.label}</span>
+                    {item.id === "applications" &&
+                      (stats?.pendingApplicationsCount ?? 0) > 0 && (
+                        <span
+                          className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            active
+                              ? "bg-[#DCEB97] text-[#172E23]"
+                              : "bg-[#172E23] text-[#DCEB97]"
+                          }`}
+                        >
+                          {stats?.pendingApplicationsCount}
+                        </span>
+                      )}
+                  </button>
+                );
+              })}
+            </nav>
+
+            {/* D. Active Tab Content */}
             {/* OVERVIEW TAB */}
             {tab === "overview" && (
               <div className="space-y-6">

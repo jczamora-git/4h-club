@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getAdminSession } from "@/lib/auth";
 import { ChapterWorkspaceClient } from "./ChapterWorkspaceClient";
@@ -25,5 +26,15 @@ export default async function ChapterWorkspacePage({
     redirect("/admin");
   }
 
-  return <ChapterWorkspaceClient chapterId={parsedId} admin={session} />;
+  return (
+    <Suspense
+      fallback={
+        <div className="rounded-2xl border border-[#172E23]/12 bg-white p-12 text-center text-sm text-[#828D6C]">
+          Loading chapter workspace...
+        </div>
+      }
+    >
+      <ChapterWorkspaceClient chapterId={parsedId} admin={session} />
+    </Suspense>
+  );
 }
