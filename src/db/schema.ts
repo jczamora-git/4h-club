@@ -25,8 +25,11 @@ export const adminUsers = pgTable(
     email: text("email").notNull().unique(),
     name: text("name").notNull(),
     passwordHash: text("password_hash").notNull(),
-    role: text("role").notNull().default("editor"), // super_admin | editor | chapter_lead
+    role: text("role").notNull().default("staff"), // super_admin | admin | staff
     isActive: boolean("is_active").notNull().default(true),
+    avatarImageKey: text("avatar_image_key"),
+    avatarUpdatedAt: timestamp("avatar_updated_at", { withTimezone: true }),
+    tokenVersion: integer("token_version").notNull().default(1),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

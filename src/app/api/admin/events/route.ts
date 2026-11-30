@@ -25,13 +25,20 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const admin = await requireAdminSession(["super_admin", "editor"]);
+    const admin = await requireAdminSession(["super_admin", "admin", "staff"]);
     const body = await request.json();
     const parsed = eventSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.issues[0]?.message || "Invalid event payload" },
         { status: 400 }
+      );
+    }
+
+    if (admin.role === "staff" && parsed.data.isPublished) {
+      return NextResponse.json(
+        { error: "Staff cannot publish events. Save as draft instead." },
+        { status: 403 }
       );
     }
 
@@ -76,7 +83,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const admin = await requireAdminSession(["super_admin", "editor"]);
+    const admin = await requireAdminSession(["super_admin", "admin", "staff"]);
     const body = (await request.json()) as {
       id: number;
       isPublished?: boolean;
@@ -93,6 +100,12 @@ export async function PATCH(request: Request) {
     }
 
     const db = await getDb();
+    if (admin.role === "staff" && body.isPublished === true) {
+      return NextResponse.json(
+        { error: "Staff cannot publish events. Save as draft instead." },
+        { status: 403 }
+      );
+    }
     const updates: Partial<typeof schema.events.$inferInsert> = { updatedAt: new Date() };
     if (typeof body.isPublished === "boolean") updates.isPublished = body.isPublished;
     if (typeof body.title === "string") updates.title = body.title.trim();
@@ -127,7 +140,7 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const admin = await requireAdminSession(["super_admin", "editor"]);
+    const admin = await requireAdminSession(["super_admin", "admin"]);
     const { searchParams } = new URL(request.url);
     const id = Number(searchParams.get("id"));
     if (!id) return NextResponse.json({ error: "Event ID required" }, { status: 400 });

@@ -200,7 +200,7 @@ export async function GET(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const admin = await requireAdminSession(["super_admin", "editor", "chapter_lead"]);
+    const admin = await requireAdminSession(["super_admin", "admin", "staff"]);
     const body = (await request.json()) as {
       id: number;
       action?:
@@ -220,6 +220,19 @@ export async function PATCH(request: Request) {
 
     if (!body.id) {
       return NextResponse.json({ error: "Member ID is required." }, { status: 400 });
+    }
+
+    // Staff cannot approve/decline/revoke/archive/resolve duplicate flags
+    const requiresAdminApproval =
+      body.action !== "set_orientation" &&
+      (body.action !== undefined ||
+        body.approvalStatus === "approved" ||
+        body.approvalStatus === "declined");
+    if (requiresAdminApproval && admin.role === "staff") {
+      return NextResponse.json(
+        { error: "Staff cannot approve, decline, revoke, or archive memberships." },
+        { status: 403 }
+      );
     }
 
     const db = await getDb();
@@ -651,13 +664,20 @@ export async function PATCH(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const admin = await requireAdminSession(["super_admin", "editor", "chapter_lead"]);
+    const admin = await requireAdminSession(["super_admin", "admin", "staff"]);
     const body = await request.json();
     const parsed = adminCreateMemberSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.issues[0]?.message || "Invalid member details." },
         { status: 400 }
+      );
+    }
+
+    if (admin.role === "staff" && parsed.data.approvalStatus !== "pending") {
+      return NextResponse.json(
+        { error: "Staff can only submit pending member records." },
+        { status: 403 }
       );
     }
 

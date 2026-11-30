@@ -154,7 +154,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const admin = await requireAdminSession(["super_admin", "editor"]);
+    const admin = await requireAdminSession(["super_admin", "admin"]);
     const body = await request.json();
     const parsed = farmSchema.safeParse(body);
     if (!parsed.success) {
@@ -222,7 +222,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const admin = await requireAdminSession(["super_admin", "editor"]);
+    const admin = await requireAdminSession(["super_admin", "admin"]);
     const body = (await request.json()) as {
       id: number;
       isPublished?: boolean;
@@ -305,7 +305,7 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const admin = await requireAdminSession(["super_admin", "editor"]);
+    const admin = await requireAdminSession(["super_admin", "admin"]);
     const { searchParams } = new URL(request.url);
     const id = Number(searchParams.get("id"));
     if (!id) return NextResponse.json({ error: "Farm ID required" }, { status: 400 });

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { getAdminSession } from "@/lib/auth";
+import { requireAdminSession } from "@/lib/auth";
 import { AdminShell } from "@/components/admin/AdminShell";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +10,11 @@ export const metadata = {
 };
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
-  const session = await getAdminSession();
+  let session = null;
+  try {
+    session = await requireAdminSession();
+  } catch {
+    session = null;
+  }
   return <AdminShell initialAdmin={session}>{children}</AdminShell>;
 }

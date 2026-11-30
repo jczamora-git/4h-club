@@ -15,7 +15,7 @@ import { calculateAgeFromBirthDate } from "@/lib/validation";
 
 export async function GET(request: Request) {
   try {
-    await requireAdminSession(["super_admin", "editor", "chapter_lead"]);
+    await requireAdminSession(["super_admin", "admin", "staff"]);
     const db = await getDb();
     const { searchParams } = new URL(request.url);
     const scope = searchParams.get("scope") === "chapter" ? "chapter" : "federation";
@@ -226,7 +226,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const admin = await requireAdminSession(["super_admin", "editor"]);
+    const admin = await requireAdminSession(["super_admin", "admin"]);
     const body = (await request.json()) as {
       action: "create_position" | "assign_officer" | "remove_officer";
       chartId?: number;
@@ -386,7 +386,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const admin = await requireAdminSession(["super_admin", "editor"]);
+    const admin = await requireAdminSession(["super_admin", "admin"]);
     const body = (await request.json()) as {
       action: "update_chart" | "update_position";
       chartId?: number;

@@ -170,8 +170,19 @@ export const contactSubmissionSchema = z.object({
   website: z.string().max(0).optional(), // Honeypot
 });
 
+export function normalizeAdminLoginIdentifier(raw: string): string {
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return "";
+  return trimmed.includes("@") ? trimmed : `${trimmed}@gmail.com`;
+}
+
 export const adminLoginSchema = z.object({
-  email: z.string().trim().email(),
+  email: z
+    .string()
+    .trim()
+    .min(1)
+    .transform((val) => normalizeAdminLoginIdentifier(val))
+    .pipe(z.string().email()),
   password: z.string().min(6),
 });
 

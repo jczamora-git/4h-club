@@ -1,16 +1,18 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
+import { isAdminRole, type AdminRole } from "@/lib/roles";
+
+export type { AdminRole } from "@/lib/roles";
 
 const ADMIN_COOKIE_NAME = "4h_admin_session";
 const MEMBER_ID_COOKIE_NAME = "4h_member_id_token";
-
-export type AdminRole = "super_admin" | "editor" | "chapter_lead";
 
 export interface AdminSession {
   adminId: number;
   email: string;
   name: string;
   role: AdminRole;
+  tokenVersion?: number;
   exp: number;
 }
 
@@ -112,15 +114,44 @@ export async function getAdminSession(): Promise<AdminSession | null> {
   return verifySignedPayload<AdminSession>(raw);
 }
 
-export async function requireAdminSession(allowedRoles?: AdminRole[]): Promise<AdminSession> {
+export async function requireAdminSession(allowedRoles?: readonly AdminRole[]): Promise<AdminSession> {
   const session = await getAdminSession();
   if (!session) {
     throw new Error("UNAUTHORIZED");
   }
-  if (allowedRoles && !allowedRoles.includes(session.role)) {
+
+  // Verify account is still active and session tokenVersion/role are current in DB
+  const { getDb, schema } = await import("@/db");
+  const { eq } = await import("drizzle-orm");
+  const db = await getDb();
+  const [user] = await db
+    .select({
+      id: schema.adminUsers.id,
+      email: schema.adminUsers.email,
+      name: schema.adminUsers.name,
+      role: schema.adminUsers.role,
+      isActive: schema.adminUsers.isActive,
+      tokenVersion: schema.adminUsers.tokenVersion,
+    })
+    .from(schema.adminUsers)
+    .where(eq(schema.adminUsers.id, session.adminId))
+    .limit(1);
+
+  if (!user || !user.isActive || !isAdminRole(user.role) || (session.tokenVersion ?? 1) !== user.tokenVersion) {
+    throw new Error("UNAUTHORIZED");
+  }
+
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
     throw new Error("FORBIDDEN");
   }
-  return session;
+
+  return {
+    ...session,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    tokenVersion: user.tokenVersion,
+  };
 }
 
 export async function setMemberIdSessionCookie(session: Omit<MemberIdSession, "exp">) {

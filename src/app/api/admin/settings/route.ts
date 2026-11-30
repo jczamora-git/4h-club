@@ -28,7 +28,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const admin = await requireAdminSession(["super_admin", "editor"]);
+    const admin = await requireAdminSession(["super_admin", "admin"]);
     const body = (await request.json()) as Record<string, unknown>;
     const db = await getDb();
 
@@ -200,7 +200,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const admin = await requireAdminSession(["super_admin", "editor"]);
+    const admin = await requireAdminSession(["super_admin", "admin"]);
     const body = (await request.json()) as Record<string, unknown>;
     const id = Number(body.id);
     if (!id) {
@@ -268,7 +268,7 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const admin = await requireAdminSession(["super_admin", "editor"]);
+    const admin = await requireAdminSession(["super_admin", "admin"]);
     const { searchParams } = new URL(request.url);
     const id = Number(searchParams.get("id"));
     if (!id) return NextResponse.json({ error: "Link ID required" }, { status: 400 });

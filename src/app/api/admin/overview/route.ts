@@ -5,7 +5,7 @@ import { requireAdminSession } from "@/lib/auth";
 
 export async function GET() {
   try {
-    await requireAdminSession();
+    const admin = await requireAdminSession();
     const db = await getDb();
 
     const now = new Date();
@@ -364,7 +364,7 @@ export async function GET() {
       attentionItems,
       upcomingEvents,
       recentContent,
-      recentAudit: enrichedAudit,
+      recentAudit: admin.role === "super_admin" ? enrichedAudit : [],
     });
   } catch (err) {
     if (err instanceof Error && err.message === "UNAUTHORIZED") {

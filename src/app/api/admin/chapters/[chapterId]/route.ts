@@ -23,7 +23,7 @@ export async function GET(
   context: { params: Promise<{ chapterId: string }> }
 ) {
   try {
-    await requireAdminSession(["super_admin", "editor", "chapter_lead"]);
+    await requireAdminSession(["super_admin", "admin", "staff"]);
     const { chapterId: rawId } = await context.params;
     const chapterId = Number(rawId);
     if (!Number.isInteger(chapterId) || chapterId <= 0) {
@@ -393,7 +393,7 @@ export async function POST(
   context: { params: Promise<{ chapterId: string }> }
 ) {
   try {
-    const admin = await requireAdminSession(["super_admin", "editor", "chapter_lead"]);
+    const admin = await requireAdminSession(["super_admin", "admin", "staff"]);
     const { chapterId: rawId } = await context.params;
     const chapterId = Number(rawId);
     if (!Number.isInteger(chapterId) || chapterId <= 0) {

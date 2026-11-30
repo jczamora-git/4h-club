@@ -25,13 +25,20 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const admin = await requireAdminSession(["super_admin", "editor"]);
+    const admin = await requireAdminSession(["super_admin", "admin", "staff"]);
     const body = await request.json();
     const parsed = articleSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.issues[0]?.message || "Invalid article payload" },
         { status: 400 }
+      );
+    }
+
+    if (admin.role === "staff" && parsed.data.isPublished) {
+      return NextResponse.json(
+        { error: "Staff cannot publish articles. Save as draft instead." },
+        { status: 403 }
       );
     }
 
@@ -69,7 +76,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const admin = await requireAdminSession(["super_admin", "editor"]);
+    const admin = await requireAdminSession(["super_admin", "admin", "staff"]);
     const body = (await request.json()) as {
       id: number;
       isPublished?: boolean;
@@ -83,6 +90,12 @@ export async function PATCH(request: Request) {
     if (!body.id) return NextResponse.json({ error: "Article ID required" }, { status: 400 });
 
     const db = await getDb();
+    if (admin.role === "staff" && body.isPublished === true) {
+      return NextResponse.json(
+        { error: "Staff cannot publish articles. Save as draft instead." },
+        { status: 403 }
+      );
+    }
     const updates: Partial<typeof schema.articles.$inferInsert> = { updatedAt: new Date() };
     if (typeof body.isPublished === "boolean") {
       updates.isPublished = body.isPublished;
@@ -119,7 +132,7 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const admin = await requireAdminSession(["super_admin", "editor"]);
+    const admin = await requireAdminSession(["super_admin", "admin"]);
     const { searchParams } = new URL(request.url);
     const id = Number(searchParams.get("id"));
     if (!id) return NextResponse.json({ error: "Article ID required" }, { status: 400 });

@@ -52,7 +52,7 @@ export async function POST(
   context: { params: Promise<{ farmId: string }> }
 ) {
   try {
-    const admin = await requireAdminSession(["super_admin", "editor"]);
+    const admin = await requireAdminSession(["super_admin", "admin"]);
     const { farmId: rawId } = await context.params;
     const farmId = Number(rawId);
     if (!Number.isInteger(farmId) || farmId <= 0) {
@@ -144,7 +144,7 @@ export async function PATCH(
   context: { params: Promise<{ farmId: string }> }
 ) {
   try {
-    await requireAdminSession(["super_admin", "editor"]);
+    await requireAdminSession(["super_admin", "admin"]);
     const { farmId: rawId } = await context.params;
     const farmId = Number(rawId);
     if (!Number.isInteger(farmId) || farmId <= 0) {
@@ -213,7 +213,7 @@ export async function DELETE(
   context: { params: Promise<{ farmId: string }> }
 ) {
   try {
-    const admin = await requireAdminSession(["super_admin", "editor"]);
+    const admin = await requireAdminSession(["super_admin", "admin"]);
     const { farmId: rawId } = await context.params;
     const farmId = Number(rawId);
     const { searchParams } = new URL(request.url);

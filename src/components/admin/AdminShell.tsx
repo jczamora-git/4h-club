@@ -12,10 +12,18 @@ import {
   LogOut,
   Network,
   Settings,
+  Shield,
   Sprout,
+  UserCircle,
   Users,
 } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
+import {
+  canManageAdminAccounts,
+  canManageResources,
+  canManageWebsiteSettings,
+  getRoleLabel,
+} from "@/lib/roles";
 import { UI } from "@/lib/ui";
 
 export interface AdminShellUser {
@@ -30,6 +38,7 @@ const ADMIN_NAV: Array<{
   label: string;
   match: (pathname: string) => boolean;
   icon: ReactNode;
+  isVisible?: (role: string) => boolean;
 }> = [
   {
     href: "/admin",
@@ -78,12 +87,21 @@ const ADMIN_NAV: Array<{
     label: "Resources",
     match: (p) => p === "/admin/resources" || p.startsWith("/admin/resources/"),
     icon: <ExternalLink className="h-4 w-4" aria-hidden="true" />,
+    isVisible: (role) => canManageResources(role),
   },
   {
     href: "/admin/settings",
     label: "Website Settings",
     match: (p) => p === "/admin/settings" || p.startsWith("/admin/settings/"),
     icon: <Settings className="h-4 w-4" aria-hidden="true" />,
+    isVisible: (role) => canManageWebsiteSettings(role),
+  },
+  {
+    href: "/admin/accounts",
+    label: "Admin Accounts",
+    match: (p) => p === "/admin/accounts" || p.startsWith("/admin/accounts/"),
+    icon: <Shield className="h-4 w-4" aria-hidden="true" />,
+    isVisible: (role) => canManageAdminAccounts(role),
   },
 ];
 
@@ -98,6 +116,11 @@ export function AdminShell({
   const router = useRouter();
   const [localAdmin, setLocalAdmin] = useState<AdminShellUser | null>(initialAdmin);
   const admin = initialAdmin ?? localAdmin;
+  const [profileOverride, setProfileOverride] = useState<{
+    name?: string;
+    email?: string;
+    avatarUrl?: string | null;
+  }>({});
   const [loginForm, setLoginForm] = useState({ email: "", password: "" });
   const [loginError, setLoginError] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
@@ -105,6 +128,43 @@ export function AdminShell({
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
   }, [pathname]);
+
+  useEffect(() => {
+    if (!admin) return;
+    let active = true;
+    fetch("/api/admin/profile", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data?.profile) return;
+        setProfileOverride({
+          name: data.profile.name,
+          email: data.profile.email,
+          avatarUrl: data.profile.avatarUrl,
+        });
+      })
+      .catch(() => {});
+
+    const handleProfileUpdated = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{
+          name?: string;
+          email?: string;
+          avatarUrl?: string | null;
+        }>
+      ).detail;
+      if (!detail) return;
+      setProfileOverride((prev) => ({
+        ...prev,
+        ...detail,
+      }));
+    };
+
+    window.addEventListener("admin-profile-updated", handleProfileUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener("admin-profile-updated", handleProfileUpdated);
+    };
+  }, [admin]);
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -161,12 +221,16 @@ export function AdminShell({
           <form onSubmit={handleLogin} className="mt-6 space-y-4">
             <div>
               <label htmlFor="admin-email" className="block text-sm font-medium text-[#172E23]">
-                Email
+                Email or Gmail Username
               </label>
               <input
                 id="admin-email"
-                type="email"
+                type="text"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
                 required
+                placeholder="Enter email or Gmail username"
                 value={loginForm.email}
                 onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })}
                 className={`mt-1.5 ${UI.input}`}
@@ -216,7 +280,7 @@ export function AdminShell({
             <BrandMark className="h-8 w-8 rounded-full border border-[#F5F4EE]/25" />
             <div>
               <p className="text-sm font-semibold">4-H Calapan</p>
-              <p className="text-[11px] text-[#F5F4EE]/70">{admin.role}</p>
+              <p className="text-[11px] text-[#F5F4EE]/70">{getRoleLabel(admin.role)}</p>
             </div>
           </Link>
           <button
@@ -233,7 +297,7 @@ export function AdminShell({
           aria-label="Admin Portal navigation"
           className="flex gap-1.5 overflow-x-auto p-3 lg:flex-col lg:gap-1.5 lg:p-3"
         >
-          {ADMIN_NAV.map((item) => {
+          {ADMIN_NAV.filter((item) => !item.isVisible || item.isVisible(admin.role)).map((item) => {
             const isActive = item.match(pathname);
             return (
               <Link
@@ -253,11 +317,48 @@ export function AdminShell({
           })}
         </nav>
 
-        <div className="hidden border-t border-[#F5F4EE]/15 p-4 lg:block">
-          <p className="truncate text-xs text-[#F5F4EE]/80">{admin.name}</p>
+        <div className="border-t border-[#F5F4EE]/15 p-4">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full border border-[#F5F4EE]/25 bg-white/10">
+              {profileOverride.avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={profileOverride.avatarUrl}
+                  alt={profileOverride.name ?? admin.name}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center text-xs font-semibold text-[#DCEB97]">
+                  {(profileOverride.name ?? admin.name)
+                    .trim()
+                    .split(/\s+/)
+                    .slice(0, 2)
+                    .map((p) => p[0]?.toUpperCase() ?? "")
+                    .join("") || "AD"}
+                </div>
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-medium text-[#F5F4EE]">
+                {profileOverride.name ?? admin.name}
+              </p>
+              <Link
+                href="/admin/profile"
+                aria-current={pathname === "/admin/profile" ? "page" : undefined}
+                className={`mt-0.5 inline-flex items-center gap-1 text-xs transition-colors ${
+                  pathname === "/admin/profile"
+                    ? "font-semibold text-white underline"
+                    : "text-[#DCEB97] hover:underline"
+                }`}
+              >
+                <UserCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>My Profile</span>
+              </Link>
+            </div>
+          </div>
           <Link
             href="/"
-            className="mt-2 inline-flex items-center gap-1 text-xs text-[#DCEB97] hover:underline"
+            className="mt-3 hidden items-center gap-1 text-xs text-[#F5F4EE]/70 hover:text-[#DCEB97] hover:underline lg:inline-flex"
           >
             View Public Website
           </Link>

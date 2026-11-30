@@ -3,21 +3,22 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   clearAdminSessionCookie,
-  getAdminSession,
+  requireAdminSession,
   setAdminSessionCookie,
   verifyPassword,
-  type AdminRole,
 } from "@/lib/auth";
+import { isAdminRole } from "@/lib/roles";
 import { adminLoginSchema } from "@/lib/validation";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { recordAuditLog } from "@/lib/audit";
 
 export async function GET() {
-  const session = await getAdminSession();
-  if (!session) {
+  try {
+    const session = await requireAdminSession();
+    return NextResponse.json({ admin: session });
+  } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  return NextResponse.json({ admin: session });
 }
 
 export async function POST(request: Request) {
@@ -62,7 +63,12 @@ export async function POST(request: Request) {
     });
 
     stage = "verify_password";
-    if (!user || !user.isActive || !verifyPassword(parsed.data.password, user.passwordHash)) {
+    if (
+      !user ||
+      !user.isActive ||
+      !isAdminRole(user.role) ||
+      !verifyPassword(parsed.data.password, user.passwordHash)
+    ) {
       return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
     }
 
@@ -71,7 +77,8 @@ export async function POST(request: Request) {
       adminId: user.id,
       email: user.email,
       name: user.name,
-      role: user.role as AdminRole,
+      role: user.role,
+      tokenVersion: user.tokenVersion,
     });
 
     stage = "audit_log";

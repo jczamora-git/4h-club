@@ -15,7 +15,7 @@ export async function POST(
   context: { params: Promise<{ memberId: string }> }
 ) {
   try {
-    const admin = await requireAdminSession(["super_admin", "editor", "chapter_lead"]);
+    const admin = await requireAdminSession(["super_admin", "admin", "staff"]);
     const { memberId: rawId } = await context.params;
     const memberId = Number(rawId);
     if (!Number.isInteger(memberId) || memberId <= 0) {
@@ -103,7 +103,7 @@ export async function DELETE(
   context: { params: Promise<{ memberId: string }> }
 ) {
   try {
-    const admin = await requireAdminSession(["super_admin", "editor", "chapter_lead"]);
+    const admin = await requireAdminSession(["super_admin", "admin", "staff"]);
     const { memberId: rawId } = await context.params;
     const memberId = Number(rawId);
     if (!Number.isInteger(memberId) || memberId <= 0) {
