@@ -240,6 +240,7 @@ export function AdminProfileClient() {
       setPwSuccess(
         data.message || "Password updated. Redirecting to sign in again..."
       );
+      window.dispatchEvent(new Event("admin-session-cleared"));
       setTimeout(() => {
         router.push("/admin");
         router.refresh();

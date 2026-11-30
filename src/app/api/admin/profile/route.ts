@@ -4,9 +4,7 @@ import { z } from "zod";
 import { getDb, schema } from "@/db";
 import {
   requireAdminSession,
-  setAdminSessionCookie,
   verifyPassword,
-  type AdminRole,
 } from "@/lib/auth";
 import { recordAuditLog } from "@/lib/audit";
 import { getClientIp } from "@/lib/rate-limit";
@@ -166,15 +164,8 @@ export async function PATCH(request: Request) {
         updatedAt: schema.adminUsers.updatedAt,
       });
 
-    // Keep signed session cookie identity consistent with updated name/email
-    await setAdminSessionCookie({
-      adminId: updated.id,
-      email: updated.email,
-      name: updated.name,
-      role: updated.role as AdminRole,
-      tokenVersion: updated.tokenVersion,
-    });
-
+    // Session cookie remains valid by stable adminId & tokenVersion;
+    // requireAdminSession() reads the updated name/email directly from admin_users.
     await recordAuditLog({
       actorType: "admin",
       actorId: updated.id,

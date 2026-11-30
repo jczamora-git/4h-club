@@ -133,7 +133,14 @@ export function AdminShell({
     if (!admin) return;
     let active = true;
     fetch("/api/admin/profile", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
+      .then(async (res) => {
+        if (!active) return null;
+        if (res.status === 401) {
+          setLocalAdmin(null);
+          return null;
+        }
+        return res.ok ? res.json() : null;
+      })
       .then((data) => {
         if (!active || !data?.profile) return;
         setProfileOverride({
@@ -159,10 +166,17 @@ export function AdminShell({
       }));
     };
 
+    const handleSessionCleared = () => {
+      setLocalAdmin(null);
+      setProfileOverride({});
+    };
+
     window.addEventListener("admin-profile-updated", handleProfileUpdated);
+    window.addEventListener("admin-session-cleared", handleSessionCleared);
     return () => {
       active = false;
       window.removeEventListener("admin-profile-updated", handleProfileUpdated);
+      window.removeEventListener("admin-session-cleared", handleSessionCleared);
     };
   }, [admin]);
 
