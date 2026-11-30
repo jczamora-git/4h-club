@@ -21,6 +21,15 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  let stage:
+    | "rate_limit"
+    | "parse_body"
+    | "db_connect"
+    | "db_query"
+    | "verify_password"
+    | "session_cookie"
+    | "audit_log" = "rate_limit";
+
   try {
     const ip = getClientIp(request);
     const rate = await checkRateLimit(`admin_login:${ip}`, 10, 1000 * 60 * 15);
@@ -31,21 +40,33 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = await request.json();
+    stage = "parse_body";
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+    }
+
     const parsed = adminLoginSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid credentials format." }, { status: 400 });
     }
 
+    stage = "db_connect";
     const db = await getDb();
+
+    stage = "db_query";
     const user = await db.query.adminUsers.findFirst({
       where: (u) => eq(u.email, parsed.data.email.toLowerCase()),
     });
 
+    stage = "verify_password";
     if (!user || !user.isActive || !verifyPassword(parsed.data.password, user.passwordHash)) {
       return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
     }
 
+    stage = "session_cookie";
     await setAdminSessionCookie({
       adminId: user.id,
       email: user.email,
@@ -53,6 +74,7 @@ export async function POST(request: Request) {
       role: user.role as AdminRole,
     });
 
+    stage = "audit_log";
     await recordAuditLog({
       actorType: "admin",
       actorId: user.id,
@@ -71,7 +93,14 @@ export async function POST(request: Request) {
       },
     });
   } catch (err) {
-    console.error("Admin login error:", err);
+    const message = err instanceof Error ? err.message : String(err);
+    const isSessionConfig = message.includes("SESSION_SECRET");
+    console.error(
+      `[AUTH:${isSessionConfig ? "CONFIG" : stage.toUpperCase()}] Admin login failed: ${message.replace(
+        /postgres(?:ql)?:\/\/[^\s'"]+/gi,
+        "[REDACTED_DB_URI]"
+      )}`
+    );
     return NextResponse.json({ error: "Login failed." }, { status: 500 });
   }
 }
