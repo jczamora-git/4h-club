@@ -644,21 +644,43 @@ async function ensureSchemaSynced(
   await globalForDb.__fourHBootstrapPromise;
 }
 
+function shouldUseSsl(connectionString: string): boolean {
+  if (process.env.DATABASE_SSL === "false") return false;
+  if (process.env.DATABASE_SSL === "true") return true;
+  try {
+    const parsed = new URL(connectionString);
+    const host = parsed.hostname.toLowerCase();
+    return host !== "localhost" && host !== "127.0.0.1" && host !== "::1";
+  } catch {
+    return process.env.NODE_ENV === "production";
+  }
+}
+
 async function initDb(): Promise<AppDatabase> {
   if (process.env.DATABASE_URL) {
+    const connectionString = process.env.DATABASE_URL;
     const pool = new Pool({
-      connectionString: process.env.DATABASE_URL,
+      connectionString,
       max: 10,
+      ssl: shouldUseSsl(connectionString) ? { rejectUnauthorized: false } : undefined,
     });
     const db = drizzlePg(pool, { schema });
     const execRaw = async (sql: string) => {
       await pool.query(sql);
     };
-    await bootstrapDatabase(execRaw, db);
+    if (process.env.SKIP_DB_BOOTSTRAP !== "true") {
+      await bootstrapDatabase(execRaw, db);
+    }
     globalForDb.__fourHDb = db;
     globalForDb.__fourHExecRaw = execRaw;
     globalForDb.__fourHSchemaHash = CURRENT_SCHEMA_HASH;
     return db;
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "DATABASE_URL must be configured in production. Refusing to fall back to local PGlite."
+    );
   }
 
   const dataDir = path.join(process.cwd(), ".data", "pglite");
