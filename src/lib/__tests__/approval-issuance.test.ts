@@ -1,17 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
+import { Pool } from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "../../db/schema";
 import {
   approveMemberInTransaction,
   UnresolvedDuplicateFlagError,
 } from "../member-registration";
 
-test("Membership ID is issued ONLY upon admin approval, idempotently, and respects duplicate flags", async () => {
-  const client = new PGlite();
-  await client.waitReady;
-  await client.exec(`
+test(
+  "Membership ID is issued ONLY upon admin approval, idempotently, and respects duplicate flags",
+  { skip: !process.env.TEST_DATABASE_URL },
+  async () => {
+    const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
+    const db = drizzle(pool, { schema });
+    try {
+      await pool.query(`
     CREATE TABLE admin_users (
       id SERIAL PRIMARY KEY,
       email TEXT NOT NULL UNIQUE,
@@ -106,7 +110,6 @@ test("Membership ID is issued ONLY upon admin approval, idempotently, and respec
     );
   `);
 
-  const db = drizzle(client, { schema });
   const [admin] = await db
     .insert(schema.adminUsers)
     .values({
@@ -206,5 +209,8 @@ test("Membership ID is issued ONLY upon admin approval, idempotently, and respec
     UnresolvedDuplicateFlagError
   );
 
-  await client.close();
-});
+    } finally {
+      await pool.end();
+    }
+  }
+);

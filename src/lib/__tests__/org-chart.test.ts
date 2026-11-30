@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
+import { Pool } from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { eq } from "drizzle-orm";
 import * as schema from "../../db/schema";
 import {
@@ -24,10 +24,14 @@ test("wouldCreateCycle detects self-parenting and ancestor cycles", () => {
   assert.equal(wouldCreateCycle(positions, 2, null), false);
 });
 
-test("Org chart assignment, replacement history, eligibility, and chapter transfer consistency", async () => {
-  const client = new PGlite();
-  await client.waitReady;
-  await client.exec(`
+test(
+  "Org chart assignment, replacement history, eligibility, and chapter transfer consistency",
+  { skip: !process.env.TEST_DATABASE_URL },
+  async () => {
+    const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
+    const db = drizzle(pool, { schema });
+    try {
+      await pool.query(`
     CREATE TABLE admin_users (
       id SERIAL PRIMARY KEY,
       email TEXT NOT NULL UNIQUE,
@@ -149,8 +153,6 @@ test("Org chart assignment, replacement history, eligibility, and chapter transf
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
-
-  const db = drizzle(client, { schema });
 
   const [admin] = await db
     .insert(schema.adminUsers)
@@ -348,5 +350,9 @@ test("Org chart assignment, replacement history, eligibility, and chapter transf
     .select()
     .from(schema.organizationOfficerAssignments)
     .where(eq(schema.organizationOfficerAssignments.id, a1.assignment.id));
-  assert.equal(baliteAssignmentAfterTransfer.status, "suspended");
-});
+      assert.equal(baliteAssignmentAfterTransfer.status, "suspended");
+    } finally {
+      await pool.end();
+    }
+  }
+);

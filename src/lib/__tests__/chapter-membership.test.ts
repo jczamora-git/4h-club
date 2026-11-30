@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
+import { Pool } from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { eq } from "drizzle-orm";
 import * as schema from "../../db/schema";
 import { approveMemberInTransaction } from "../member-registration";
@@ -12,10 +12,14 @@ import {
   transferMemberChapter,
 } from "../chapter-membership";
 
-test("Chapter membership assignment, transfer, removal, and approval history workflows", async () => {
-  const client = new PGlite();
-  await client.waitReady;
-  await client.exec(`
+test(
+  "Chapter membership assignment, transfer, removal, and approval history workflows",
+  { skip: !process.env.TEST_DATABASE_URL },
+  async () => {
+    const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
+    const db = drizzle(pool, { schema });
+    try {
+      await pool.query(`
     CREATE TABLE admin_users (
       id SERIAL PRIMARY KEY,
       email TEXT NOT NULL UNIQUE,
@@ -156,8 +160,6 @@ test("Chapter membership assignment, transfer, removal, and approval history wor
     );
   `);
 
-  const db = drizzle(client, { schema });
-
   const [admin] = await db
     .insert(schema.adminUsers)
     .values({
@@ -288,6 +290,10 @@ test("Chapter membership assignment, transfer, removal, and approval history wor
       adminName: admin.name,
     })
   );
-  assert.equal(reassign.member.chapterId, balite.id);
-  assert.equal(reassign.member.membershipNumber, originalId);
-});
+      assert.equal(reassign.member.chapterId, balite.id);
+      assert.equal(reassign.member.membershipNumber, originalId);
+    } finally {
+      await pool.end();
+    }
+  }
+);
