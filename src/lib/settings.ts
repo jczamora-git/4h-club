@@ -1,4 +1,4 @@
-import { getDb } from "@/db";
+import { getDb, logDatabaseError } from "@/db";
 
 export interface SiteSettingsMap {
   org_name: string;
@@ -37,7 +37,8 @@ export async function getSiteSettings(): Promise<SiteSettingsMap> {
       map[row.key] = row.value;
     }
     return map as unknown as SiteSettingsMap;
-  } catch {
+  } catch (err) {
+    logDatabaseError("getSiteSettings", err);
     return CALAPAN_DEFAULT_SETTINGS;
   }
 }

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { and, asc, desc, eq, gte, notLike, sql } from "drizzle-orm";
 import { ArrowRight, ArrowUpRight, Calendar, MapPin } from "lucide-react";
-import { getDb, schema } from "@/db";
+import { getDb, logDatabaseError, schema } from "@/db";
 import { getSiteSettings } from "@/lib/settings";
 import { SITE_MEDIA } from "@/lib/media";
 import { Reveal } from "@/components/Reveal";
@@ -46,66 +46,77 @@ const COMMUNITY_TILES = [
 
 export default async function HomePage() {
   const settings = await getSiteSettings();
-  const db = await getDb();
   const now = new Date();
   const isProd = process.env.NODE_ENV === "production";
 
-  const [upcomingEvents, latestArticles, chapterCountRow, farmCountRow, geoFarms] =
-    await Promise.all([
-      db
-        .select()
-        .from(schema.events)
-        .where(
-          isProd
-            ? and(
-                eq(schema.events.isPublished, true),
-                gte(schema.events.eventDate, now),
-                notLike(schema.events.slug, "demo-%")
-              )
-            : and(eq(schema.events.isPublished, true), gte(schema.events.eventDate, now))
-        )
-        .orderBy(asc(schema.events.eventDate))
-        .limit(4),
-      db
-        .select()
-        .from(schema.articles)
-        .where(
-          isProd
-            ? and(eq(schema.articles.isPublished, true), notLike(schema.articles.slug, "demo-%"))
-            : eq(schema.articles.isPublished, true)
-        )
-        .orderBy(desc(schema.articles.publishedAt), desc(schema.articles.createdAt))
-        .limit(3),
-      db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(schema.chapters)
-        .where(and(eq(schema.chapters.status, "active"), notLike(schema.chapters.slug, "demo-%"))),
-      db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(schema.farms)
-        .where(
-          isProd
-            ? and(eq(schema.farms.isPublished, true), notLike(schema.farms.slug, "demo-%"))
-            : eq(schema.farms.isPublished, true)
-        ),
-      db
-        .select({
-          id: schema.farms.id,
-          lat: schema.farms.approximateLat,
-          lng: schema.farms.approximateLng,
-        })
-        .from(schema.farms)
-        .where(
-          isProd
-            ? and(
-                eq(schema.farms.isPublished, true),
-                eq(schema.farms.locationConsent, true),
-                notLike(schema.farms.slug, "demo-%")
-              )
-            : and(eq(schema.farms.isPublished, true), eq(schema.farms.locationConsent, true))
-        )
-        .limit(24),
-    ]);
+  let upcomingEvents: (typeof schema.events.$inferSelect)[];
+  let latestArticles: (typeof schema.articles.$inferSelect)[];
+  let chapterCountRow: Array<{ count: number }>;
+  let farmCountRow: Array<{ count: number }>;
+  let geoFarms: Array<{ id: number; lat: number | null; lng: number | null }>;
+
+  try {
+    const db = await getDb();
+    [upcomingEvents, latestArticles, chapterCountRow, farmCountRow, geoFarms] =
+      await Promise.all([
+        db
+          .select()
+          .from(schema.events)
+          .where(
+            isProd
+              ? and(
+                  eq(schema.events.isPublished, true),
+                  gte(schema.events.eventDate, now),
+                  notLike(schema.events.slug, "demo-%")
+                )
+              : and(eq(schema.events.isPublished, true), gte(schema.events.eventDate, now))
+          )
+          .orderBy(asc(schema.events.eventDate))
+          .limit(4),
+        db
+          .select()
+          .from(schema.articles)
+          .where(
+            isProd
+              ? and(eq(schema.articles.isPublished, true), notLike(schema.articles.slug, "demo-%"))
+              : eq(schema.articles.isPublished, true)
+          )
+          .orderBy(desc(schema.articles.publishedAt), desc(schema.articles.createdAt))
+          .limit(3),
+        db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(schema.chapters)
+          .where(and(eq(schema.chapters.status, "active"), notLike(schema.chapters.slug, "demo-%"))),
+        db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(schema.farms)
+          .where(
+            isProd
+              ? and(eq(schema.farms.isPublished, true), notLike(schema.farms.slug, "demo-%"))
+              : eq(schema.farms.isPublished, true)
+          ),
+        db
+          .select({
+            id: schema.farms.id,
+            lat: schema.farms.approximateLat,
+            lng: schema.farms.approximateLng,
+          })
+          .from(schema.farms)
+          .where(
+            isProd
+              ? and(
+                  eq(schema.farms.isPublished, true),
+                  eq(schema.farms.locationConsent, true),
+                  notLike(schema.farms.slug, "demo-%")
+                )
+              : and(eq(schema.farms.isPublished, true), eq(schema.farms.locationConsent, true))
+          )
+          .limit(24),
+      ]);
+  } catch (err) {
+    logDatabaseError("HomePage render", err);
+    throw err;
+  }
 
   const activeChaptersCount = chapterCountRow[0]?.count ?? 0;
   const publishedFarmsCount = farmCountRow[0]?.count ?? 0;

@@ -1,5 +1,5 @@
 import { asc, eq } from "drizzle-orm";
-import { getDb, schema } from "@/db";
+import { getDb, logDatabaseError, schema } from "@/db";
 import { getSiteSettings } from "@/lib/settings";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -26,7 +26,8 @@ export default async function PublicLayout({
       .from(schema.externalLinks)
       .where(eq(schema.externalLinks.isActive, true))
       .orderBy(asc(schema.externalLinks.sortOrder), asc(schema.externalLinks.title));
-  } catch {
+  } catch (err) {
+    logDatabaseError("PublicLayout externalLinks", err);
     links = [];
   }
 

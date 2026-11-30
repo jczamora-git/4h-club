@@ -2,9 +2,8 @@ import crypto from "crypto";
 import path from "path";
 import fs from "fs";
 import { Pool } from "pg";
-import { PGlite } from "@electric-sql/pglite";
 import { drizzle as drizzlePg, NodePgDatabase } from "drizzle-orm/node-postgres";
-import { drizzle as drizzlePglite, PgliteDatabase } from "drizzle-orm/pglite";
+import type { PgliteDatabase } from "drizzle-orm/pglite";
 import { and, eq, isNull } from "drizzle-orm";
 import * as schema from "./schema";
 
@@ -644,6 +643,59 @@ async function ensureSchemaSynced(
   await globalForDb.__fourHBootstrapPromise;
 }
 
+function sanitizeErrorMessage(message: string): string {
+  return message.replace(/postgres(?:ql)?:\/\/[^\s'"]+/gi, "[REDACTED_DB_URI]");
+}
+
+function classifyDatabaseError(err: unknown): {
+  category: "DB:CONFIG" | "DB:CONNECT" | "DB:SCHEMA" | "DB:SQL";
+  code?: string;
+  message: string;
+} {
+  const e = err as { code?: string; message?: string; errno?: string; syscall?: string };
+  const code = e?.code || e?.errno;
+  const rawMessage = e?.message || String(err);
+  const message = sanitizeErrorMessage(rawMessage);
+
+  if (
+    message.includes("DATABASE_URL must be configured") ||
+    message.includes("Invalid URL")
+  ) {
+    return { category: "DB:CONFIG", code, message };
+  }
+  if (
+    code === "42P01" ||
+    code === "42703" ||
+    code === "42883" ||
+    code === "42P07"
+  ) {
+    return { category: "DB:SCHEMA", code, message };
+  }
+  if (
+    code === "ENOTFOUND" ||
+    code === "EAI_AGAIN" ||
+    code === "ENETUNREACH" ||
+    code === "ECONNREFUSED" ||
+    code === "ETIMEDOUT" ||
+    code === "28P01" ||
+    code === "28000" ||
+    code === "SELF_SIGNED_CERT_IN_CHAIN" ||
+    code === "DEPTH_ZERO_SELF_SIGNED_CERT" ||
+    code === "UNABLE_TO_VERIFY_LEAF_SIGNATURE" ||
+    /ssl|certificate|timeout|connect/i.test(message)
+  ) {
+    return { category: "DB:CONNECT", code, message };
+  }
+  return { category: "DB:SQL", code, message };
+}
+
+export function logDatabaseError(context: string, err: unknown): void {
+  const { category, code, message } = classifyDatabaseError(err);
+  console.error(
+    `[${category}] (${context})${code ? ` code=${code}` : ""}: ${message}`
+  );
+}
+
 function shouldUseSsl(connectionString: string): boolean {
   if (process.env.DATABASE_SSL === "false") return false;
   if (process.env.DATABASE_SSL === "true") return true;
@@ -656,20 +708,57 @@ function shouldUseSsl(connectionString: string): boolean {
   }
 }
 
+function normalizePgConnectionString(connectionString: string, useSsl: boolean): string {
+  if (!useSsl) return connectionString;
+  try {
+    const parsed = new URL(connectionString);
+    // Strip sslmode so pg's connection-string parser does not override explicit ssl options.
+    parsed.searchParams.delete("sslmode");
+    return parsed.toString();
+  } catch {
+    return connectionString;
+  }
+}
+
 async function initDb(): Promise<AppDatabase> {
   if (process.env.DATABASE_URL) {
-    const connectionString = process.env.DATABASE_URL;
+    const useSsl = shouldUseSsl(process.env.DATABASE_URL);
+    const connectionString = normalizePgConnectionString(process.env.DATABASE_URL, useSsl);
     const pool = new Pool({
       connectionString,
-      max: 10,
-      ssl: shouldUseSsl(connectionString) ? { rejectUnauthorized: false } : undefined,
+      max: Number(process.env.PG_POOL_MAX) || 10,
+      connectionTimeoutMillis: 10000,
+      idleTimeoutMillis: 30000,
+      ssl: useSsl ? { rejectUnauthorized: false } : undefined,
     });
+    pool.on("error", (err) => {
+      logDatabaseError("pg.Pool idle client", err);
+    });
+
+    try {
+      await pool.query("SELECT 1");
+    } catch (err) {
+      logDatabaseError("initDb SELECT 1", err);
+      await pool.end().catch(() => {});
+      throw err;
+    }
+
     const db = drizzlePg(pool, { schema });
     const execRaw = async (sql: string) => {
       await pool.query(sql);
     };
-    if (process.env.SKIP_DB_BOOTSTRAP !== "true") {
-      await bootstrapDatabase(execRaw, db);
+    const shouldBootstrap =
+      process.env.NODE_ENV === "production"
+        ? process.env.RUN_DB_BOOTSTRAP === "true"
+        : process.env.SKIP_DB_BOOTSTRAP !== "true";
+
+    if (shouldBootstrap) {
+      try {
+        await bootstrapDatabase(execRaw, db);
+      } catch (err) {
+        logDatabaseError("bootstrapDatabase", err);
+        throw err;
+      }
     }
     globalForDb.__fourHDb = db;
     globalForDb.__fourHExecRaw = execRaw;
@@ -678,11 +767,17 @@ async function initDb(): Promise<AppDatabase> {
   }
 
   if (process.env.NODE_ENV === "production") {
-    throw new Error(
+    const err = new Error(
       "DATABASE_URL must be configured in production. Refusing to fall back to local PGlite."
     );
+    logDatabaseError("initDb production guard", err);
+    throw err;
   }
 
+  const [{ PGlite }, { drizzle: drizzlePglite }] = await Promise.all([
+    import("@electric-sql/pglite"),
+    import("drizzle-orm/pglite"),
+  ]);
   const dataDir = path.join(process.cwd(), ".data", "pglite");
   fs.mkdirSync(dataDir, { recursive: true });
   const client = new PGlite(dataDir);
