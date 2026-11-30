@@ -3,9 +3,23 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ArrowUpRight, ChevronDown, Menu, Search, X } from "lucide-react";
 import { BrandMark } from "./BrandMark";
 import { GlobalSearchOverlay } from "./GlobalSearchOverlay";
+
+const MOBILE_NAV_LINKS = [
+  { href: "/", label: "Home" },
+  { href: "/about", label: "About" },
+  { href: "/events", label: "Events" },
+  { href: "/news", label: "News" },
+  { href: "/chapters", label: "Chapters" },
+  { href: "/organization", label: "Organizational Chart" },
+  { href: "/farms", label: "Farm Directory" },
+  { href: "/resources", label: "Resources" },
+  { href: "/membership/digital-id", label: "Digital ID" },
+  { href: "/contact", label: "Contact" },
+] as const;
 
 export function SiteHeader({ orgName = "4-H Club Calapan City Federation" }: { orgName?: string }) {
   const shortOrgName =
@@ -15,6 +29,9 @@ export function SiteHeader({ orgName = "4-H Club Calapan City Federation" }: { o
   const [searchOpen, setSearchOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<"explore" | "membership" | null>(null);
   const navRef = useRef<HTMLDivElement | null>(null);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const wasMobileOpenRef = useRef(false);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -39,6 +56,45 @@ export function SiteHeader({ orgName = "4-H Club Calapan City Federation" }: { o
       window.removeEventListener("keydown", handleKeyDown);
       document.removeEventListener("mousedown", handleClickOutside);
     };
+  }, []);
+
+  // Lock background scroll while full-screen mobile sheet is open and preserve scroll position
+  useEffect(() => {
+    if (!mobileOpen) {
+      if (wasMobileOpenRef.current) {
+        wasMobileOpenRef.current = false;
+        menuButtonRef.current?.focus();
+      }
+      return;
+    }
+
+    wasMobileOpenRef.current = true;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+
+    const focusTimer = window.setTimeout(() => {
+      closeButtonRef.current?.focus();
+    }, 50);
+
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
+  }, [mobileOpen]);
+
+  // Automatically close mobile sheet when switching to desktop viewport (>= 1024px)
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const handleChange = (e: MediaQueryListEvent) => {
+      if (e.matches) {
+        setMobileOpen(false);
+      }
+    };
+    mq.addEventListener("change", handleChange);
+    return () => mq.removeEventListener("change", handleChange);
   }, []);
 
   const isActive = (href: string) =>
@@ -250,10 +306,11 @@ export function SiteHeader({ orgName = "4-H Club Calapan City Federation" }: { o
           </Link>
 
           <button
+            ref={menuButtonRef}
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-expanded={mobileOpen}
-            aria-controls="mobile-floating-menu"
+            aria-controls="mobile-fullscreen-nav"
             aria-label={mobileOpen ? "Close menu" : "Open menu"}
             className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#172E23]/15 text-[#172E23] lg:hidden"
           >
@@ -262,51 +319,114 @@ export function SiteHeader({ orgName = "4-H Club Calapan City Federation" }: { o
         </div>
       </header>
 
-      {/* Mobile Floating Drawer */}
-      {mobileOpen && (
-        <div
-          id="mobile-floating-menu"
-          className="mt-2 rounded-3xl border border-[#172E23]/12 bg-white p-5 shadow-xl lg:hidden"
-        >
-          <nav aria-label="Mobile navigation" className="space-y-4">
-            <div className="grid grid-cols-2 gap-2">
-              {[
-                { href: "/", label: "Home" },
-                { href: "/about", label: "About" },
-                { href: "/events", label: "Events" },
-                { href: "/news", label: "News" },
-                { href: "/chapters", label: "Chapters" },
-                { href: "/organization", label: "Org Chart" },
-                { href: "/farms", label: "Farm Directory" },
-                { href: "/resources", label: "Resources" },
-                { href: "/membership/digital-id", label: "Digital ID" },
-                { href: "/contact", label: "Contact" },
-              ].map((item) => (
+      {/* Full-Screen Mobile Navigation Sheet */}
+      {typeof document !== "undefined" &&
+        createPortal(
+          <div
+            id="mobile-fullscreen-nav"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mobile navigation"
+            aria-hidden={!mobileOpen}
+            className={`no-print fixed inset-0 z-[70] flex h-[100dvh] w-full flex-col bg-[#F5F4EE] text-[#172E23] transition-all duration-200 ease-out lg:hidden ${
+              mobileOpen
+                ? "pointer-events-auto translate-y-0 opacity-100"
+                : "pointer-events-none translate-y-3 opacity-0"
+            }`}
+          >
+            {/* Fixed Top Header */}
+            <div className="shrink-0 border-b border-[#172E23]/12 bg-white/95 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 backdrop-blur-md">
+              <div className="flex items-center justify-between gap-3">
                 <Link
-                  key={item.href}
-                  href={item.href}
+                  href="/"
                   onClick={() => setMobileOpen(false)}
-                  className={`rounded-xl px-3.5 py-2.5 text-sm font-medium ${
-                    isActive(item.href)
-                      ? "bg-[#172E23] text-white"
-                      : "bg-[#F5F4EE] text-[#172E23]"
-                  }`}
+                  className="flex min-w-0 items-center gap-2.5 text-[#172E23]"
                 >
-                  {item.label}
+                  <BrandMark className="h-8 w-8 shrink-0 rounded-full" />
+                  <span className="truncate text-sm font-semibold tracking-tight text-[#172E23]">
+                    {shortOrgName}
+                  </span>
                 </Link>
-              ))}
+
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileOpen(false);
+                      setSearchOpen(true);
+                    }}
+                    aria-label="Open global search"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#172E23]/15 bg-[#F5F4EE] px-3 text-xs font-medium text-[#172E23] transition-colors hover:bg-[#DCEB97]/35"
+                  >
+                    <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Search</span>
+                  </button>
+
+                  <button
+                    ref={closeButtonRef}
+                    type="button"
+                    onClick={() => setMobileOpen(false)}
+                    aria-label="Close navigation menu"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#172E23]/15 bg-white text-[#172E23] transition-colors hover:bg-[#F5F4EE]"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
             </div>
-            <Link
-              href="/membership/register"
-              onClick={() => setMobileOpen(false)}
-              className="flex w-full items-center justify-center gap-2 rounded-full bg-[#172E23] px-4 py-3 text-sm font-semibold text-white"
+
+            {/* Scrollable Single-Column Navigation Links */}
+            <nav
+              aria-label="Mobile navigation"
+              className="flex-1 overflow-y-auto overscroll-contain px-4 py-4"
             >
-              Join 4-H — Become a Member
-              <ArrowUpRight className="h-4 w-4 text-[#DCEB97]" aria-hidden="true" />
-            </Link>
-          </nav>
-        </div>
-      )}
+              <ul className="space-y-2">
+                {MOBILE_NAV_LINKS.map((item) => {
+                  const active = isActive(item.href);
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        onClick={() => setMobileOpen(false)}
+                        aria-current={active ? "page" : undefined}
+                        tabIndex={mobileOpen ? 0 : -1}
+                        className={`flex min-h-[48px] items-center justify-between rounded-2xl px-4 py-3 text-base font-medium transition-colors ${
+                          active
+                            ? "bg-[#172E23] text-white shadow-sm"
+                            : "border border-[#172E23]/10 bg-white text-[#172E23] hover:bg-white/80"
+                        }`}
+                      >
+                        <span>{item.label}</span>
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            active ? "bg-[#DCEB97]" : "bg-[#828D6C]/30"
+                          }`}
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </nav>
+
+            {/* Bottom Membership CTA */}
+            <div className="shrink-0 border-t border-[#172E23]/12 bg-white/90 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-md">
+              <Link
+                href="/membership/register"
+                onClick={() => setMobileOpen(false)}
+                tabIndex={mobileOpen ? 0 : -1}
+                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#172E23] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#202520]"
+              >
+                <span>Join 4-H — Become a Member</span>
+                <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#DCEB97] text-[#172E23]">
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+              </Link>
+            </div>
+          </div>,
+          document.body
+        )}
 
       <GlobalSearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} />
     </div>
